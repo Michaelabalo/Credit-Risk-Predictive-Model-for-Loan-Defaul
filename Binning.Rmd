@@ -1,0 +1,134 @@
+---
+title: "Untitled"
+author: "Michael Kojo Abalo"
+date: "2024-04-28"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(Rprofet)
+library(caTools)
+library(MASS)
+library(gains)
+library(ROCR)
+library(readxl)
+library(earth)
+
+```
+
+
+```{r}
+
+prosper_data <- read.csv("C:/Users/micha/OneDrive/Desktop/Predictive/Final/finally/prosper.csv")
+names(prosper)
+```
+
+
+```{r}
+input_vars <- prosper_data[, c("AmountRemaining", "BorrowerCity", "BorrowerState", "DebtToIncomeRatio", "IsBorrowerHomeowner", "ListingKey", "ListingNumber", "MemberKey", "LoanKey", "CurrentDelinquencies", "DelinquenciesLast7Years", "PublicRecordsLast10Years", "FirstRecordedCreditLine", "TotalCreditLines", "InquiriesLast6Months", "AmountDelinquent", "PublicRecordsLast12Months", "CurrentCreditLines", "OpenCreditLines", "RevolvingCreditBalance", "BankcardUtilization", "EmploymentStatus", "LengthStatusMonths", "Income", "BorrowerOccupation", "Bad")]
+# Create ID
+input_vars$ID <- c(1:nrow(input_vars))
+sapply(input_vars, function(x) sum(is.na(x)))
+
+# 3.FirstRecordedCreditLine (format)
+format_date <- function(date_column) {
+  return(substr(date_column, 1, 4))
+}
+input_vars$FirstRecordedCreditLine <- format_date(input_vars$FirstRecordedCreditLine)
+
+# 4.Change IsBorrowerHomeowner from "TRUE/FALSE" to "0/1"
+input_vars$IsBorrowerHomeowner <- ifelse(
+  input_vars$IsBorrowerHomeowner == TRUE, 1, 0)
+
+# write.csv(input_vars, file = "C:\\Users\\logan\\OneDrive - South Dakota State University - SDSU\\Predictive Analytics I\\Final Project\\input_Vars.csv")
+
+# 5.BorrowerOccupation
+input_vars$BorrowerOccupation <- ifelse(input_vars$BorrowerOccupation %in% c("Profession that is not part of t", "Professional"), "Other", input_vars$BorrowerOccupation)
+
+# Categorization based on occupation
+input_vars <- input_vars %>%
+  mutate(BorrowerOccupation = case_when(
+    BorrowerOccupation %in% c("Nurse's Aide", "Nurse - Licensed Practical Nurse", 
+                              "Nurse - Registered Nurse (RN)", "Medical Technician",
+                              "Dentist", "Doctor", "Pharmacist") ~ "Medical and Healthcare",
+    BorrowerOccupation %in% c("Engineer - Chemical", "Engineer - Electrical", 
+                              "Engineer - Mechanical") ~ "Engineering",
+    BorrowerOccupation %in% c("Teacher", "Professor", "Teacher's Aide",
+                              startsWith(BorrowerOccupation, "Student")) ~ "Education",
+    BorrowerOccupation %in% c("Accountant/CPA", "Investor", "Executive") ~ "Business and Finance",
+    BorrowerOccupation %in% c("Civil Service", "Military Enlisted", "Military Officer",
+                              "Police Officer/Correction Office", "Fireman", "Postal Service") ~ "Public Service",
+    BorrowerOccupation %in% c("Computer Programmer", "Scientist", "Chemist", "Biologist") ~ "Science and Technology",
+    BorrowerOccupation %in% c("Attorney", "Secretary/Administrative Assista", "Clerical") ~ "Legal and Administrative",
+    BorrowerOccupation %in% c("Tradesman - Carpenter", "Tradesman - Electrician", 
+                              "Tradesman - Mechanic", "Tradesman - Plumber", "Construction") ~ "Trades and Skilled Labor",
+    BorrowerOccupation %in% c("Food Service", "Food Service Management", 
+                              "Retail Management", "Sales - Commission", "Sales - Retail",
+                              "Waiter/Waitress") ~ "Service Industry",
+    TRUE ~ "Other"
+  ))
+
+```
+
+```{r}
+
+library(ggplot2)
+library(dplyr)
+library(pracma)
+library(corrplot)
+library(MASS)
+library(tidyverse)
+library(caret)
+library(tidyr)
+library(stats)
+library(Rprofet)
+library(earth)
+library(faraway)
+library(lattice)
+library(gains)
+library(maps)
+#Split into training and testing datasets
+set.seed(123)
+
+# Split the dataset into training (60%) and testing (40%) sets
+split_index <- createDataPartition(input_vars$Bad, p = 0.60, list = FALSE)
+# Create training set
+train_data <- input_vars[split_index, ]
+# Create testing set
+test_data <- input_vars[-split_index, ]
+#Sizes of each data subset
+dim(train_data)
+dim(test_data)
+```
+
+
+```{r}
+binData = BinProfet(data = input_vars, id = "ID", target = "Bad", num.bins = 12)
+
+names(binData)
+summary(binData)
+str(binData)
+
+#Plot binned data
+for (i in 3:27) {
+  WOEplotter(binData, "Bad", names(binData)[i])
+}
+
+#How to manually change bin cuts
+#data$UtilityBins=cut(data$Utility,breaks=c(-Inf,0,.01,.25,.5,.90,Inf),right = F)
+
+
+WOEdata = WOEProfet(data = binData, id = "ID", target = "Bad")
+names(WOEdata)
+
+#Get information values for each variable
+head(WOEdata$IV[order(-WOEdata$IV$IV),],20)
+
+view(WOEdata$WOE)
+
+```
+

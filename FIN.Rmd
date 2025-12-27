@@ -1,0 +1,473 @@
+---
+title: "Untitled"
+author: "Michael Kojo Abalo"
+date: "2024-04-26"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(earth)
+library(faraway)
+library(lattice)
+library(Rprofet)
+library(gains)
+library(ROCR)
+library(tidyverse)
+library(earth)
+library(gains)
+library(ggthemes)
+
+```
+
+```{r}
+prosper <- read.csv("C:/Users/micha/OneDrive/Desktop/Predictive/Final/finally/prosper.csv")
+names(prosper)
+
+```
+
+```{r}
+dim(prosper)
+```
+
+```{r}
+table(prosper$Bad)
+```
+
+
+```{r}
+ggplot(prosper , aes(x = factor(Bad), fill = factor(Bad))) +
+  geom_bar(position = "dodge", color = "black") +
+  ggtitle("Bar Plot of Bad") +
+  xlab("bad") +
+  ylab("Number of Customers") +
+  scale_fill_manual(values = c("green", "red"), 
+                    labels = c("NO", "YES")) +
+  labs(fill = "Bad") +
+  theme_light() 
+```
+
+
+```{r}
+library(gridExtra)
+library(ggplot2)
+library(patchwork)
+
+# Create and arrange the plots similarly
+plot3 <- ggplot(prosper, aes(x = AmountBorrowed)) +
+  geom_histogram(color = 'black', fill = 'lightcoral', bins = 20) +
+  labs(x = "AmountBorrowed", y = "Frequency", title = "Histogram of AmountBorrowed")
+
+plot4 <- ggplot(prosper, aes(x = AmountDelinquent)) +
+  geom_histogram(color = 'black', fill = 'purple', bins = 20) +
+  labs(x = "AmountDelinquent", y = "Frequency", title = "Histogram of AmountDelinquent")
+
+plot5 <- ggplot(prosper, aes(x = factor(Bad), y = PrincipalBalance)) +
+  geom_boxplot(fill = "navy", color = "black", alpha = 0.7,
+               outlier.colour = "lightcoral", outlier.shape = 4) +
+  ylab("Principal Balance") +
+  xlab("Bad") +  # Adding an x-axis label
+  ggtitle("Box plot for Principal Balance") +
+  theme_bw() +
+  theme(axis.line = element_blank())  # Removed modifications for x-axis text and title to allow labels
+
+
+plot6 <- ggplot(prosper, aes(x = factor(Bad), y = BankcardUtilization)) +
+  geom_boxplot(fill = "navy", color = "black", alpha = 0.7,
+               outlier.colour = "lightcoral", outlier.shape = 4) +
+  ylab("Bankcard Utilization") +
+  xlab("Bad") +  # Adding an x-axis label
+  ggtitle("Box plot for Bankcard Utilization") +
+  theme_bw() +
+  theme(axis.line = element_blank())  # Removed modifications for x-axis text and title to allow labels
+
+
+
+# Use the patchwork syntax to arrange
+(plot3 | plot4) / (plot5 | plot6)
+
+```
+
+```{r}
+unique(prosper$AmountRemaining)
+unique(prosper$DelinquenciesLast7Years)
+unique(prosper$Income)
+```
+
+```{r}
+data <- subset(prosper, select = -c(AmountRemaining, BorrowerCity, BorrowerState, IsBorrowerHomeowner,ListingKey, ListingNumber, LoanKey, FirstRecordedCreditLine, LpStatus, LpStatus_binary, DPD,FirstRecordedCreditLine_Date, EmploymentStatus,Income, BorrowerOccupation))
+
+# Print column names to verify the excluded columns
+print(names(data))
+
+```
+
+```{r}
+library(Rprofet)
+library(caTools)
+library(MASS)
+library(gains)
+library(ROCR)
+library(readxl)
+library(earth)
+
+data_profiled = BinProfet(data, id = "MemberKey", varcol = 2:20, target = "Bad", num.bins = 6)
+
+# If BinProfet creates a new variable for the target, you might need to rename it
+# This step assumes BinProfet creates a 'Bad.x' column
+data$Bad = data_profiled$Bad.x
+```
+
+
+```{r}
+library(Rprofet)
+data_vim = BinProfet(data,id = "MemberKey", varcol = c(2:20), target = "Bad", num.bins = 6)
+#data$Bad = data$Bad
+
+```
+
+```{r}
+data_types <- sapply(data, class)
+
+# Print the datatypes
+print(data_types)
+```
+
+```{r}
+data$FirstRecordedCreditLine_Year <- as.integer(data$FirstRecordedCreditLine_Year)
+```
+
+```{r}
+data_types <- sapply(data, class)
+
+# Print the datatypes
+print(data_types)
+```
+
+```{r}
+dim(data)
+```
+
+```{r}
+cols_missing <- colSums(is.na(data))
+cols_missing 
+```
+
+```{r}
+# Simple imputation with median for numeric variables
+numeric_columns <- sapply(data, is.numeric)
+data[numeric_columns] <- lapply(data[numeric_columns], function(x) {
+    ifelse(is.na(x), median(x, na.rm = TRUE), x)
+})
+
+# For categorical variables, you can replace NA with the mode or a designated category
+```
+
+```{r}
+cols_missing <- colSums(is.na(data))
+cols_missing 
+
+```
+
+
+```{r}
+#data <- na.omit(data)
+```
+
+
+```{r}
+set.seed(123)
+n = dim(data)[1]
+split = sample(1:n,size = n*0.6, replace = F)
+
+# Train set
+train_set = data[split,] 
+train_set_subset = subset(train_set, select = -c(MemberKey))
+
+# Test set
+test_set = data[-split,] 
+test_set_subset <- subset(test_set, select = -c(MemberKey))
+
+```
+
+
+```{r}
+library(MASS)
+model.logit1 = glm(Bad ~ ., data = train_set_subset, family = binomial )
+
+stepAIC(model.logit1, direction = "backward")
+
+```
+
+```{r}
+
+library(MASS)
+model.logit <- glm(formula = Bad ~ Homeowner_Binary + AmountBorrowed + CurrentDelinquencies + 
+    DelinquenciesLast7Years + FirstRecordedCreditLine_Year + 
+    InquiriesLast6Months + CurrentCreditLines + OpenCreditLines + 
+    BankcardUtilization + LengthStatusMonths + Income_binary + 
+    PrincipalBalance, family = binomial, data = train_set_subset)
+summary(model.logit)
+```
+
+
+```{r}
+##Prediction
+test_set_subset$logitpred = predict(model.logit, type = "response", newdata = test_set_subset)
+
+
+##Gains table
+logitgains = gains(test_set_subset$Bad, test_set_subset$logitpred)
+logitgains
+```
+
+```{r}
+plot(logitgains, main="Gains Table Plot For Logistic Model")
+```
+
+
+```{r}
+
+# Create prediction object
+logit_pred = prediction(predictions = test_set_subset$logitpred, labels = test_set_subset$Bad)
+
+# Calculate ROC performance metrics
+logit_perf = performance(logit_pred, measure = "tpr", x.measure = "fpr")
+
+# Extract TPR and FPR from the ROC performance object
+roc_df <- data.frame(
+  fpr = logit_perf@x.values[[1]], 
+  tpr = logit_perf@y.values[[1]]
+)
+
+# Calculate AUC using the ROCR package
+auc_value <- performance(logit_pred, measure = "auc")@y.values[[1]]
+
+# Plot the ROC curve using ggplot2
+ggplot(data = roc_df, aes(x = fpr, y = tpr)) +
+  geom_line(colour = "black", size = 1) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "red") +
+  xlab("False Positive Rate") +
+  ylab("True Positive Rate") +
+  ggtitle(paste0("ROC Curve for Logistic Regression Model (AUC = ", round(auc_value, 2), ")")) +
+  theme_minimal()
+
+
+```
+
+
+```{r}
+##Prediction
+test_set_subset$logitpred = predict(model.logit, type = "response", newdata = test_set_subset)
+
+## Create prediction object
+logit_pred = prediction(predictions = test_set_subset$logitpred, labels = test_set_subset$Bad)
+
+## Calculate ROC performance metrics
+logit_perf = performance(logit_pred, measure = "tpr", x.measure = "fpr")
+
+## Extract TPR and FPR from the ROC performance object
+roc_df <- data.frame(
+  fpr = logit_perf@x.values[[1]], 
+  tpr = logit_perf@y.values[[1]]
+)
+
+## Calculate counts for plotting based on the number of observations
+cutcount = length(test_set_subset$Bad) * roc_df$fpr + length(test_set_subset$Bad) * (1 - roc_df$tpr)
+
+## Calculate percentile for the x-axis
+percentile = seq(0, 1, length.out = length(cutcount))
+
+## Calculate the difference between FPR and TPR for the KS statistic
+ksdif = roc_df$fpr - roc_df$tpr
+ks = max(abs(ksdif))
+
+## Plot FPR and TPR against the percentile
+plot(percentile, roc_df$fpr, type = 'l', xlab = 'Depth of File',
+     ylab = 'Cumulative Proportion', col = 'purple',
+     main = 'Kolmogorov-Smirnov Plot for Logistic Regression Model',
+     xlim = c(0, 1), ylim = c(0, 1))
+lines(percentile, roc_df$tpr, col = 'forestgreen', lwd = 1.5)
+
+## Adding a line at slope = 1 for reference
+abline(0, 1, lty = 2, col = 'grey')
+
+## Annotate KS statistic on the plot
+text(0.2, 0.9, paste('Kolmogorov-Smirnov statistic =', round(ks, 3)), cex = 0.8)
+
+## Add legend
+legend("bottomright",
+       legend = c("False Positive Rate", "True Positive Rate"),
+       col = c("purple", "forestgreen"),
+       lty = 1, lwd = 2, bty = "n")
+
+## Highlight the KS statistic on the plot
+fprks = roc_df$fpr[which(abs(ksdif) == ks)]
+tprks = roc_df$tpr[which(abs(ksdif) == ks)]
+x = percentile[which(abs(ksdif) == ks)]
+segments(x0 = x, y0 = fprks, x1 = x, y1 = tprks, col = 'red', lwd = 2, lty = 2)
+
+
+```
+
+
+
+```{r}
+library(Rprofet)
+library(caTools)
+library(MASS)
+library(gains)
+library(ROCR)
+library(readxl)
+library(earth)
+library(MASS)
+
+set.seed(12)
+n = dim(data)[1]
+split = sample(1:n,size = n*0.6, replace = F)
+
+# Train set
+train_set = data[split,] 
+data_train1 = subset(train_set, select = -c(MemberKey))
+
+# Test set
+test_set = data[-split,] 
+data_test1 <- subset(test_set, select = -c(MemberKey))
+
+```
+
+
+```{r}
+lda.fit <- lda(Bad ~ Homeowner_Binary + AmountBorrowed + CurrentDelinquencies + 
+    DelinquenciesLast7Years + FirstRecordedCreditLine_Year + 
+    InquiriesLast6Months + CurrentCreditLines + OpenCreditLines + 
+    BankcardUtilization + LengthStatusMonths + Income_binary + 
+    PrincipalBalance, data = data_train1)
+
+# Summarize the model
+lda.fit
+```
+
+```{r}
+ldapred <-  predict(lda.fit, data_test1)
+lda.class <-  ldapred$class
+
+```
+
+```{r}
+table(lda.class, data_test1$Bad)
+
+```
+
+```{r}
+data_test1$ldapred = ldapred$posterior[,2]
+lda.gains = gains(data_test1$Bad, data_test1$ldapred)
+lda.gains
+```
+
+```{r}
+plot(lda.gains, main="Gains Table Plot For LDA Model")
+
+
+```
+
+
+```{r}
+library(ROCR)
+library(ggplot2)
+
+# Assuming ldaresults contains the actual results and predictions
+ldaresults <- as.data.frame(cbind(data_test1$Bad, data_test1$ldapred))
+names(ldaresults)[1] <- 'Bad'
+names(ldaresults)[2] <- 'ldapred'
+
+# Create prediction object
+new_pred3 = prediction(ldaresults$ldapred, ldaresults$Bad)
+
+# Calculate ROC performance metrics
+roc3_perf = performance(new_pred3, measure = "tpr", x.measure = "fpr")
+
+# Extract TPR and FPR from the ROC performance object
+roc3_df <- data.frame(
+  fpr = roc3_perf@x.values[[1]], 
+  tpr = roc3_perf@y.values[[1]]
+)
+
+# Calculate AUC using the ROCR package
+auc_value <- performance(new_pred3, measure = "auc")@y.values[[1]]
+
+# Plot the ROC curve using ggplot2
+ggplot(data = roc3_df, aes(x = fpr, y = tpr)) +
+  geom_line(colour = "black", size = 1) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "red") +
+  xlab("False Positive Rate") +
+  ylab("True Positive Rate") +
+  ggtitle(paste0("ROC Curve for LDA Model (AUC = ", round(auc_value, 2), ")")) +
+  theme_minimal()
+
+
+```
+
+
+
+```{r}
+library(ROCR)
+
+# Assuming you have ldaresults dataframe with actual results and predictions
+ldaresults <- as.data.frame(cbind(data_test1$Bad, data_test1$ldapred))
+names(ldaresults) <- c('Bad', 'ldapred')
+
+# Create prediction object
+new_pred3 <- prediction(predictions = ldaresults$ldapred, labels = ldaresults$Bad)
+
+# Calculate ROC performance metrics
+roc3_perf <- performance(new_pred3, "tpr", "fpr")
+
+# Extract TPR and FPR from the ROC performance object
+roc3_df <- data.frame(
+  fpr = roc3_perf@x.values[[1]], 
+  tpr = roc3_perf@y.values[[1]]
+)
+
+# Calculate counts for plotting based on the number of observations
+cutcount3 = length(ldaresults$Bad) * roc3_df$fpr + length(ldaresults$Bad) * (1 - roc3_df$tpr)
+
+# Calculate percentile for the x-axis
+percentile3 = seq(0, 1, length.out = length(cutcount3))
+
+# Calculate the difference between FPR and TPR for the KS statistic
+ksdif3 = roc3_df$fpr - roc3_df$tpr
+ks3 = max(abs(ksdif3))
+
+# Plot FPR and TPR against the percentile
+plot(percentile3, roc3_df$fpr, type = 'l', xlab = 'Depth of File',
+     ylab = 'Cumulative Proportion', col = 'purple',
+     main = 'Kolmogorov-Smirnov Plot for LDA Model',
+     xlim = c(0, 1), ylim = c(0, 1))
+lines(percentile3, roc3_df$tpr, col = 'forestgreen', lwd = 1.5)
+
+# Adding a line at slope = 1 for reference
+abline(0, 1, lty = 2, col = 'grey')
+
+# Annotate KS statistic on the plot
+text(0.2, 0.9, paste('Kolmogorov-Smirnov statistic =', round(ks3, 3)), cex = 0.8)
+
+# Add legend
+legend("bottomright",
+       legend = c("False Positive Rate", "True Positive Rate"),
+       col = c("purple", "forestgreen"),
+       lty = 1, lwd = 2, bty = "n")
+
+# Highlight the KS statistic on the plot
+fprks3 = roc3_df$fpr[which(abs(ksdif3) == ks3)]
+tprks3 = roc3_df$tpr[which(abs(ksdif3) == ks3)]
+x3 = percentile3[which(abs(ksdif3) == ks3)]
+segments(x0 = x3, y0 = fprks3, x1 = x3, y1 = tprks3, col = 'red', lwd = 2, lty = 2)
+
+```
+
+
+
